@@ -27,6 +27,8 @@ scripts/                       驗證與效能比較
 
 演進順序：`gumbel_hungarian_gpu` → `hungarian_gpu`（單一矩陣）→ `gpu_batch_blocks`（v1 批次）→ `hungarian_batch_v2` → `hungarian_batch_v4`。
 
+v4 使用的演算法與技巧出處見 [REFERENCES.md](REFERENCES.md)。
+
 ## 安裝
 
 需要 NVIDIA GPU 與 CUDA 12.x。v4 的硬體 warp 歸約需要 Ampere (sm_80) 以上；較舊的 GPU 會自動改用 shuffle 歸約。
