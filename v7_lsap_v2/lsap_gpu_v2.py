@@ -347,7 +347,7 @@ def _solve_int(C, bits, eps_end, ratio, rounds0, scaling, workers, tail, opt, sm
         C30 = cp.where(C >= 1 << 60, 0x7fffffff, cp.minimum(C >> sh, 0x7ffffffe)).astype(cp.int32)
         W = cp.full(m, 0xffff, cp.uint64)
         au, Ta = _fn("auction2" if cache else "auction", m, 256)
-        extra = (cp.empty((n, 32), cp.int32), cp.empty((n, 32), cp.uint16), cp.full(n, -1, cp.int64)) if cache else ()
+        extra = (cp.empty((n, 32), cp.int32), cp.full((n, 32), 0xffff, cp.uint16), cp.full(n, -1, cp.int64)) if cache else ()   # 0xffff = 還沒有快取；不可用 empty，殘留值會被當成欄號
         eps, end = float(1 << 27), max(1.0, (1 << 30) / n * eps_end)
         while True:
             eps = max(eps, end)
