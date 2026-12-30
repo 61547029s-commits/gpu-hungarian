@@ -9,8 +9,12 @@ GPU 批次 Hungarian v7：v4 的最短增廣路徑，針對「頻寬充足、延
 
     from hungarian_batch_v7 import solve
     assign = solve(-P)                       # float32 或 float64 (依輸入)，(B, n, m) -> (B, n) cupy int32
-    assign = solve(-P, bits=16)              # 16-bit 成本：總分差約 1e-6，只在頻寬受限的 GPU (GeForce) 上更快
-輸入：n <= m <= 32766，最小化。NaN 或 +inf 視為不可配對；沒有完整配對時該矩陣輸出 -1
+    assign = solve(-P, bits=16)              # 16-bit 成本：真實的 P 總分差約 1e-6 (見下)，只在頻寬受限的 GPU (GeForce) 上更快
+輸入：n <= m，最小化。NaN 或 +inf 視為不可配對；沒有完整配對時該矩陣輸出 -1
+大小上限 (每個矩陣的工作空間要放進 48 KB shared memory)：方陣 float32 / 16-bit 約 4862、float64 約 3454，超過會報錯。
+16-bit 的誤差：每列的 (最大 - 最小) 切成 65534 格，一列中有極大值時，小的成本就分不出來。
+真實的 P 總分差約 1e-6；但 1024x1024 均勻亂數中只要一格是 1e6，總分 1.67 就會多出 0.48。這種矩陣請用 float32。
+不可配對的格子請填 inf 並用 float32 / float64，不要填很大的數
 (16-bit 不支援不可配對：矩陣中只要有 NaN / inf 就輸出 -1)。需要 sm_80 以上。
 """
 import numpy as np
@@ -284,6 +288,9 @@ def bandwidth_per_sm():
     return a["MemoryClockRate"] * 1e3 * 2 * a["GlobalMemoryBusWidth"] / 8 / 1e9 / a["MultiProcessorCount"]
 
 
+SHARED_MAX = 48 * 1024                                    # CUDA 每個 block 的 shared memory 上限
+
+
 def shared_bytes(n, m, itemsize):
     return n * itemsize + 64 * itemsize + 64 * 4 + 2 * (2 * m + n) + 16
 
@@ -306,7 +313,9 @@ def solve(cost, bits=None, order=True, prefetch=None, threads=None, steps=None, 
         c = c.astype(cp.float32)
     c = cp.ascontiguousarray(c)
     B, n, m = c.shape
-    assert n <= m <= 32766, "需要 n <= m <= 32766"
+    isz = 8 if c.dtype == cp.float64 and bits != 16 else 4
+    if not n <= m <= 32766 or shared_bytes(n, m, isz) > SHARED_MAX:
+        raise ValueError(f"矩陣 {n} x {m} 不支援：需要 n <= m，且工作空間 {shared_bytes(n, m, isz)} bytes <= {SHARED_MAX} (方陣上限：float32 / 16-bit 4862、float64 3454)")
     out = cp.empty((B, n), cp.int32)
     if B == 0 or n == 0:
         return out

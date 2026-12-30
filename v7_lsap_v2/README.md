@@ -1,17 +1,19 @@
-# v7 與 lsap_gpu_v2
+# v7、v8 與 lsap_gpu_v2
 
-兩個求解線性指派問題（Hungarian）的 GPU 程式：
+求解線性指派問題（Hungarian）的 GPU 程式：
 
 | 檔案 | 適合 | 精確度 |
 |---|---|---|
 | `hungarian_batch_v7.py` | **很多個**矩陣同時解（一個 CUDA block 解一個） | float64 精確；float32、16-bit 近似 |
+| `hungarian_batch_v7_v100.py` | v7 的 V100 相容版（較新的 GPU 也能用），v8 也需要它 | 同 v7 |
+| `hungarian_batch_v8.py` | **很多個大矩陣**（n ≥ 1024 的 float32 方陣）且資料接近低秩；真實 1728×1728 P 比 v7 快約 2.7 倍 | 同 v7 的 float32、16-bit |
 | `lsap_gpu_v2.py` | **一個大矩陣**（約 n ≥ 1024），用整張 GPU | 整數成本（範圍 < 2^52）精確；小數成本先轉成 52 位元定點數 |
 
-原理、程式碼說明與參考文獻：[ALGORITHMS.md](ALGORITHMS.md)。欄位競爭的實驗：[README_contention.md](README_contention.md)。
+原理、程式碼說明與參考文獻：[ALGORITHMS.md](ALGORITHMS.md)。欄位競爭的實驗：[README_contention.md](README_contention.md)。v8 的原理、結果與限制：[README_v8.md](README_v8.md)。
 
 ## 使用
 
-需要 Ampere (sm_80) 以上的 NVIDIA GPU、`numpy`、`scipy`、`cupy-cuda12x`。在這個資料夾下執行，或把它加入 `sys.path`。
+`hungarian_batch_v7.py` 與 `lsap_gpu_v2.py` 需要 Ampere (sm_80) 以上的 NVIDIA GPU；V100 請用 `hungarian_batch_v7_v100.py` 或 `hungarian_batch_v8.py`（在 V100 上還沒有實測）。另外需要 `numpy`、`scipy`、`cupy-cuda12x`。在這個資料夾下執行，或把它加入 `sys.path`。
 
 ```python
 from lsap_gpu_v2 import linear_sum_assignment          # 介面同 SciPy；numpy 或 cupy 輸入
@@ -20,6 +22,9 @@ row, col = linear_sum_assignment(score, maximize=True)
 from hungarian_batch_v7 import solve                   # (B, n, m)，n <= m，最小化
 assign = solve(-P)                                     # 回傳 (B, n) cupy int32
 assign = solve(-P, bits=16)                            # 16-bit 成本：GeForce 上更快，近似解
+
+from hungarian_batch_v8 import solve                   # 用法相同；不適用暖啟動的輸入會自動改用 v7
+assign = solve(-P, bits=16)
 ```
 
 ## 實驗結果
@@ -85,9 +90,10 @@ python v7_lsap_v2/test_lsap_gpu.py                                         # v1 
 python -W ignore v7_lsap_v2/compare_v7.py --name test --blocks 64 256      # v7 正確性與速度（隨機矩陣）
 python v7_lsap_v2/verify_contention.py --name test                         # v1 / v2 比較
 python v7_lsap_v2/compare_lsap.py --name test                              # v1 和 SciPy 比較
+python v7_lsap_v2/test_v8.py                                               # v8 正確性；加 --v100 用 V100 架構編譯
 ```
 
-`test_tangaroa.py`、`audit_tangaroa.py`、`audit_timing.py` 需要 Tangaroa 的分數資料，`compare_v7.py --source model` 需要 GS-3DNet 模型。
+`test_tangaroa.py`、`audit_tangaroa.py`、`audit_timing.py`、`test_v8.py --real`、`verify_v8.py`、`quality_v8.py` 需要 Tangaroa 的分數資料，`compare_v7.py --source model` 需要 GS-3DNet 模型。
 兩者都**沒有**放在這個 repo；資料位置用環境變數 `TANGAROA_DIR` 指定。
 
 ## 限制
@@ -96,4 +102,5 @@ python v7_lsap_v2/compare_lsap.py --name test                              # v1 
 - GPU 閒置約 20 秒後的第一次呼叫約需 1.3 秒，上表不含。
 - `lsap_gpu_v2`：min(n, m) ≤ 32766，顯存約為 float64 輸入的 3~4 倍。同分時選到的配對可能和 SciPy 不同，總成本相同。
 - n 小於約 512 時 SciPy 較快，所以 numpy 輸入預設直接用 SciPy。
-- `v7` 的 16-bit 模式不支援不可配對（inf）的格子。
+- `v7`、`v8` 的 16-bit 模式不支援不可配對（inf）的格子；一列中有極大值（例如 1e6）時誤差很大，請改用 float32。
+- `v7`、`v8` 的方陣上限：float32、16-bit 為 4862，float64 為 3454。
