@@ -5,6 +5,18 @@
 典型用途：有上千個 512×512 的雙隨機矩陣 P（例如 Sinkhorn 的輸出），要把每一個都轉成讓總機率最大的排列。
 重點是**批次**：一個 CUDA block 負責一個矩陣，多個矩陣在 GPU 的各個 SM 上同時求解。
 
+## 較新的版本：v7、v8、lsap_gpu_v2
+
+都在 [`v7_lsap_v2/`](v7_lsap_v2/README.md)，下面的內容是較早的 v1～v4。
+
+| 程式 | 適合 | 實測 (RTX 3050 Ti Laptop，1728×1728 真實 P，不含 Sinkhorn) |
+|---|---|---|
+| [`hungarian_batch_v8.py`](v7_lsap_v2/README_v8.md) | 很多個大矩陣 (n ≥ 1024) 且資料接近低秩 | 16-bit 每個 2.23 ms |
+| [`hungarian_batch_v7.py`](v7_lsap_v2/README.md) | 很多個矩陣，例如 512×512；V100 用 `hungarian_batch_v7_v100.py` (未在 V100 實測) | 16-bit 每個 5.93 ms |
+| [`lsap_gpu_v2.py`](v7_lsap_v2/README.md) | 一個大矩陣，介面同 SciPy | 每個 43.0 ms |
+
+對照：SciPy 單執行緒 508 ms、12 執行緒 81.8 ms。
+
 ## 目錄結構
 
 ```
